@@ -1,0 +1,15 @@
+# Topics as resources, not tickets. Managed by the Topic Operator.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: orders-v2
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  partitions: 24
+  replicas: 3
+  config:
+    retention.ms: "604800000"      # 7 days
+    min.insync.replicas: "2"
+    cleanup.policy: "delete"
+    compression.type: "producer"

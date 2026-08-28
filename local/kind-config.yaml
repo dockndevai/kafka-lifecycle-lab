@@ -1,0 +1,9 @@
+# A small kind cluster for the local lab. Two workers give the scheduler
+# somewhere to place the broker independently of the control plane.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: kafka-lab
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

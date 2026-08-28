@@ -1,0 +1,18 @@
+{
+  "//": "Production example (Claude Desktop / Cursor / Windsurf). Read-only, SCRAM.",
+  "//_credentials": "KAFKA_SASL_PASSWORD comes from the mcp-triage KafkaUser Secret. Pull it from your secret manager at runtime; do not paste it here.",
+  "mcpServers": {
+    "kafka-prod-east": {
+      "command": "npx",
+      "args": ["-y", "@dockndevai/mcp-kafka"],
+      "env": {
+        "KAFKA_BROKERS": "prod-east-kafka-bootstrap.kafka-east.svc:9093",
+        "KAFKA_MODE": "read-only",
+        "KAFKA_SSL": "true",
+        "KAFKA_SASL_MECHANISM": "scram-sha-512",
+        "KAFKA_SASL_USERNAME": "mcp-triage",
+        "KAFKA_SASL_PASSWORD": "..."
+      }
+    }
+  }
+}

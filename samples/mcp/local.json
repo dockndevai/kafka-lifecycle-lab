@@ -1,0 +1,17 @@
+{
+  "//": "Local lab example. Read-only, no auth (the local plain listener).",
+  "//_access": "The local Kafka only has an internal listener. To reach it from your host, port-forward the bootstrap service first:",
+  "//_portforward": "kubectl -n kafka port-forward svc/lab-kafka-bootstrap 9092:9092",
+  "//_caveat": "AdminClient metadata/describe calls work through the bootstrap. If a tool needs to reach individual brokers and fails, add an external listener (nodeport) so advertised addresses resolve from the host — see docs/06-triage-with-mcp.md.",
+  "mcpServers": {
+    "kafka-lab": {
+      "command": "npx",
+      "args": ["-y", "@dockndevai/mcp-kafka"],
+      "env": {
+        "KAFKA_BROKERS": "localhost:9092",
+        "KAFKA_MODE": "read-only",
+        "KAFKA_AUDIT_LOG": "true"
+      }
+    }
+  }
+}

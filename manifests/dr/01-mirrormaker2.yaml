@@ -1,0 +1,74 @@
+# Active-passive DR with MirrorMaker 2 (v1 API).
+# Deploy in the TARGET cluster's namespace — pull, don't push — so the
+# replication machinery survives on the side that's still alive.
+# See docs/05-disaster-recovery.md for the failover runbook.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaMirrorMaker2
+metadata:
+  name: east-to-west
+  namespace: kafka-west
+spec:
+  version: 4.3.1
+  replicas: 3
+  # No connectCluster / clusters here — v1 declares the target inline.
+  target:
+    alias: west
+    bootstrapServers: prod-west-kafka-bootstrap.kafka-west.svc:9093
+    groupId: mm2-east-to-west
+    configStorageTopic: __mm2-east-to-west-configs
+    offsetStorageTopic: __mm2-east-to-west-offsets
+    statusStorageTopic: __mm2-east-to-west-status
+    tls:
+      trustedCertificates:
+        - secretName: prod-west-cluster-ca-cert
+          pattern: "*.crt"
+    authentication:
+      type: tls
+      certificateAndKey:
+        secretName: mm2-user-west
+        certificate: user.crt
+        key: user.key
+  config:
+    config.storage.replication.factor: 3
+    offset.storage.replication.factor: 3
+    status.storage.replication.factor: 3
+    plugin.discovery: service_load
+  mirrors:
+    - source:
+        alias: east
+        bootstrapServers: prod-east-kafka-bootstrap.kafka-east.svc:9093
+        tls:
+          trustedCertificates:
+            - secretName: prod-east-cluster-ca-cert
+              pattern: "*.crt"
+        authentication:
+          type: tls
+          certificateAndKey:
+            secretName: mm2-user-east
+            certificate: user.crt
+            key: user.key
+      sourceConnector:
+        tasksMax: 8
+        config:
+          replication.factor: 3
+          offset-syncs.topic.replication.factor: 3
+          # Put the offset-sync topic on the DR side: MM2 then only needs READ
+          # access to the source, and the sync data survives if source is gone.
+          offset-syncs.topic.location: target
+          sync.topic.configs.enabled: "true"
+          sync.topic.acls.enabled: "true"
+          refresh.topics.interval.seconds: 60
+      checkpointConnector:
+        tasksMax: 4
+        config:
+          checkpoints.topic.replication.factor: 3
+          offset-syncs.topic.location: target
+          # The flag that makes failover practical — consumer groups arrive on
+          # the DR cluster with translated offsets instead of resetting.
+          sync.group.offsets.enabled: "true"
+          sync.group.offsets.interval.seconds: 30
+          refresh.groups.interval.seconds: 60
+          emit.checkpoints.interval.seconds: 30
+      # Enumerate what must survive a region loss — ".*" is wasteful in prod.
+      topicsPattern: "orders.*|payments.*|inventory.*"
+      groupsPattern: ".*"

@@ -1,0 +1,50 @@
+# Users as resources. The User Operator generates credentials into Secrets.
+#
+# orders-consumer: a least-privilege application identity (read one topic + group).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: orders-consumer
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  authentication:
+    type: tls
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: orders-v2
+          patternType: literal
+        operations: [Describe, Read]
+      - resource:
+          type: group
+          name: orders-processor
+          patternType: literal
+        operations: [Read]
+  quotas:
+    consumerByteRate: 20971520      # 20 MiB/s
+    requestPercentage: 50
+---
+# mcp-triage: a Describe-only identity for the mcp-kafka triage server.
+# Two independent layers (broker ACLs + MCP read-only mode) both have to fail
+# before anything can be written. See docs/06-triage-with-mcp.md.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: mcp-triage
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource: { type: cluster }
+        operations: [Describe, DescribeConfigs]
+      - resource: { type: topic, name: "*", patternType: literal }
+        operations: [Describe, DescribeConfigs]
+      - resource: { type: group, name: "*", patternType: literal }
+        operations: [Describe]

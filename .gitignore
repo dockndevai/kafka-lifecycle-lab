@@ -1,0 +1,8 @@
+*.tmp
+*.log
+.DS_Store
+rendered/
+kubeconfig
+*.pem
+*.p12
+*.key

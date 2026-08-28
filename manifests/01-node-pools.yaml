@@ -1,0 +1,65 @@
+# Production-shaped node pools: a small, independently-rollable controller
+# quorum and a separate broker pool. See docs/01-provision.md.
+#
+# NOTE: these resource/storage sizes are production-scale and will NOT fit on a
+# laptop. For local testing use local/kafka-local.yaml instead.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: controller
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  replicas: 3
+  roles:
+    - controller
+  resources:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { cpu: "2", memory: 2Gi }
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 20Gi
+        class: fast-ssd
+        kraftMetadata: shared
+        deleteClaim: false
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: broker
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  replicas: 6
+  roles:
+    - broker
+  resources:
+    requests: { cpu: "4", memory: 32Gi }
+    limits: { cpu: "8", memory: 32Gi }
+  jvmOptions:
+    -Xms: 8g
+    -Xmx: 8g
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 2Ti
+        class: fast-ssd
+        kraftMetadata: shared
+        deleteClaim: false
+  template:
+    pod:
+      # Rack awareness no longer adds pod anti-affinity for you (since 0.49.0).
+      # Spread brokers across zones explicitly or risk a silent SPOF.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              strimzi.io/cluster: prod-east
+              strimzi.io/pool-name: broker

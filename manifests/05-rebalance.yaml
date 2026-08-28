@@ -1,0 +1,20 @@
+# Cruise Control rebalance. Workflow is proposal-then-approve:
+#   kubectl get kafkarebalance rebalance-after-scaleup -o yaml   # review .status.optimizationResult
+#   kubectl annotate kafkarebalance rebalance-after-scaleup strimzi.io/rebalance=approve
+# Read the optimization result (partitions moved / bytes across the network)
+# BEFORE approving.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaRebalance
+metadata:
+  name: rebalance-after-scaleup
+  labels:
+    strimzi.io/cluster: prod-east
+spec:
+  goals:
+    - RackAwareGoal
+    - ReplicaCapacityGoal
+    - DiskCapacityGoal
+    - NetworkInboundCapacityGoal
+    - CpuCapacityGoal
+    - TopicReplicaDistributionGoal
+  skipHardGoalCheck: false

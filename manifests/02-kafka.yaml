@@ -1,0 +1,38 @@
+# The Kafka resource that ties the node pools together (production reference).
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: prod-east
+spec:
+  kafka:
+    version: 4.3.1
+    metadataVersion: 4.3-IV0
+    listeners:
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: tls
+      - name: external
+        port: 9094
+        type: loadbalancer
+        tls: true
+        authentication:
+          type: scram-sha-512
+    authorization:
+      type: simple
+    rack:
+      topologyKey: topology.kubernetes.io/zone
+    config:
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      auto.create.topics.enable: "false"
+      log.retention.hours: 168
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+  cruiseControl: {}
