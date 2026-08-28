@@ -1,5 +1,26 @@
 # Troubleshooting
 
+### `kind create cluster` hangs, or Docker commands stop responding
+
+Almost always **Docker Desktop ran out of resources** — most commonly **free
+disk space**, sometimes RAM. Symptoms: `kind create cluster` stalls on
+"Joining worker nodes", and `docker ps` hangs.
+
+```bash
+df -h /                              # host free space — you want several GB free
+docker info | grep -i 'Total Memory' # Docker VM RAM — aim for >= 4 GB
+```
+
+Fixes:
+- Free host disk space, then in Docker Desktop reclaim VM space:
+  `docker system prune -a --volumes` (removes unused images/volumes).
+- Docker Desktop → Settings → Resources: give it ≥ 4 GB RAM and enough disk.
+- The lab uses a **single-node** kind cluster by default to stay light. If you
+  edited `local/kind-config.yaml` to add workers, that multiplies the footprint.
+
+If Docker itself is wedged, restart Docker Desktop, then `make destroy` to clear
+any half-created cluster and `make deploy` again.
+
 ### Kafka never becomes `Ready`
 
 Most common cause: the `version` in `local/kafka-local.yaml` isn't supported by

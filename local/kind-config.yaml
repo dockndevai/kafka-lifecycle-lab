@@ -1,9 +1,13 @@
-# A small kind cluster for the local lab. Two workers give the scheduler
-# somewhere to place the broker independently of the control plane.
+# A minimal single-node kind cluster for the local lab. One node is plenty for
+# the Strimzi operator + a single-broker Kafka, and it's far gentler on a
+# laptop's Docker Desktop than a multi-node cluster (which can exhaust the
+# Docker VM's CPU/disk). kind's control-plane node is schedulable, so pods run
+# here directly.
+#
+# Need more nodes? Add `- role: worker` lines — but make sure Docker Desktop has
+# enough Resources (Settings → Resources: ≥4 GB RAM, and plenty of free disk).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: kafka-lab
 nodes:
   - role: control-plane
-  - role: worker
-  - role: worker
