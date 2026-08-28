@@ -8,7 +8,7 @@ set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-kafka}"
 CLUSTER="${CLUSTER:-kafka-lab}"
-KAFKA_VERSION="${KAFKA_VERSION:-3.9.0}"
+KAFKA_VERSION="${KAFKA_VERSION:-4.3.1}"
 KCTX="kind-${CLUSTER}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 kc() { kubectl --context "$KCTX" "$@"; }
@@ -49,7 +49,7 @@ if ! kc -n "$NAMESPACE" wait kafka/lab --for=condition=Ready --timeout=600s; the
   echo "Kafka did not become Ready. Most common cause: the Kafka version '${KAFKA_VERSION}'"
   echo "is not supported by the installed operator. Check what it supports:"
   echo "    make versions"
-  echo "then re-run, e.g.:  KAFKA_VERSION=3.8.0 make deploy"
+  echo "then re-run, e.g.:  KAFKA_VERSION=4.2.1 make deploy"
   echo
   kc -n "$NAMESPACE" get kafka lab -o yaml | grep -A20 'status:' || true
   exit 1

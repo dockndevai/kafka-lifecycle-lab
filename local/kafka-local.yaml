@@ -1,13 +1,12 @@
-# Laptop-sized single-node Kafka for the local lab.
+# Laptop-sized single-node Kafka for the local lab (Strimzi v1 API).
 #
-# Uses the v1beta2 API + node-pool/KRaft annotations so it runs on current
-# Strimzi. One combined controller+broker node, tiny resources, plaintext
+# One combined controller+broker node under KRaft, tiny resources, a plaintext
 # internal listener for easy testing. NOT for production — see manifests/ for
 # the production-shaped reference.
 #
 # If the operator rejects `version` below, list what it supports with
-# `make versions` and re-run with e.g. `KAFKA_VERSION=3.9.0 make deploy`.
-apiVersion: kafka.strimzi.io/v1beta2
+# `make versions` and re-run, e.g. `KAFKA_VERSION=4.2.1 make deploy`.
+apiVersion: kafka.strimzi.io/v1
 kind: KafkaNodePool
 metadata:
   name: dual
@@ -31,14 +30,11 @@ spec:
     requests: { cpu: "250m", memory: 512Mi }
     limits: { cpu: "1", memory: 1280Mi }
 ---
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
   name: lab
   namespace: kafka
-  annotations:
-    strimzi.io/node-pools: enabled
-    strimzi.io/kraft: enabled
 spec:
   kafka:
     version: ${KAFKA_VERSION}
@@ -58,7 +54,7 @@ spec:
     topicOperator: {}
     userOperator: {}
 ---
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
   name: orders-v2

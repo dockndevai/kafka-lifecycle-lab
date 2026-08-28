@@ -28,7 +28,7 @@ the installed operator. List supported versions and re-run:
 
 ```bash
 make versions
-KAFKA_VERSION=3.8.0 make deploy    # example
+KAFKA_VERSION=4.2.1 make deploy    # example
 ```
 
 Then check the resource status:

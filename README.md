@@ -83,7 +83,7 @@ installed. List what the operator supports and re-run:
 
 ```bash
 make versions
-KAFKA_VERSION=3.8.0 make deploy   # use a version from the list above
+KAFKA_VERSION=4.2.1 make deploy   # use a version from the list above
 ```
 
 More in [`docs/troubleshooting.md`](docs/troubleshooting.md).
@@ -142,11 +142,14 @@ and `replicas` to your environment. Walk the reasoning in the
   gone — and several MirrorMaker 2 fields changed. If you're coming from 0.4x,
   run the v1 API Conversion Tool against your manifests **before** upgrading the
   CRDs; converting afterward is not an option.
-- The **local lab** in `local/` uses the widely-available **`v1beta2`** API with
-  the `strimzi.io/node-pools` + `strimzi.io/kraft` annotations, so it runs on
-  current Strimzi out of the box.
-- `make deploy` always installs the **latest** Strimzi operator. Set
-  `STRIMZI_VERSION` / `KAFKA_VERSION` to pin.
+- The **local lab** in `local/` also uses **`v1`** — current Strimzi is v1-only
+  (v1beta2 has been removed). It's a single combined controller+broker node pool
+  under KRaft, sized for a laptop.
+- `make deploy` installs the **latest** Strimzi operator and defaults
+  `KAFKA_VERSION` to a supported release. If it ever rejects the version, run
+  `make versions` and set `KAFKA_VERSION` to one from the list.
+
+> Verified end-to-end on kind with **Strimzi 1.2.0** (Kafka 4.2.0–4.3.1, v1 API).
 
 ---
 

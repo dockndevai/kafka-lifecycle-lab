@@ -27,7 +27,7 @@ versions: ## List the Kafka versions the installed operator supports
 	@echo "Kafka versions supported by the running Strimzi operator:"
 	@$(KC) -n $(NS) get deploy strimzi-cluster-operator \
 	  -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="STRIMZI_KAFKA_IMAGES")].value}' \
-	  2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -uV | sed 's/^/  - /' \
+	  2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+=' | tr -d '=' | sort -uV | sed 's/^/  - /' \
 	  || echo "  (operator not found — run 'make deploy' first)"
 
 topics: ## Apply the production-style topic/user examples (needs your own 'prod-east' cluster)
