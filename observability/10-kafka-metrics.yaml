@@ -1,0 +1,57 @@
+# JMX -> Prometheus exporter rules for the Kafka brokers.
+#
+# Strimzi runs the JMX Prometheus Exporter as a Java agent inside each Kafka
+# pod and exposes the result on port 9404 (/metrics) once the Kafka resource
+# references this ConfigMap via `spec.kafka.metricsConfig` (see
+# scripts/deploy-observability.sh, which patches the running lab Kafka).
+#
+# These rules are a compact, laptop-friendly subset of Strimzi's reference
+# ruleset — enough for throughput, request latency, partitions, under-replicated
+# partitions, controller and JVM heap. Add more from
+# https://github.com/strimzi/strimzi-kafka-operator/blob/main/examples/metrics/
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-metrics
+  namespace: kafka
+  labels:
+    app.kubernetes.io/part-of: kafka-lifecycle-lab
+data:
+  kafka-metrics-config.yml: |
+    lowercaseOutputName: true
+    rules:
+      # Per-topic throughput (bytes/messages in & out).
+      - pattern: kafka.server<type=(.+), name=(.+)PerSec, topic=(.+)><>Count
+        name: kafka_server_$1_$2_total
+        type: COUNTER
+        labels:
+          topic: "$3"
+      # Broker-wide throughput.
+      - pattern: kafka.server<type=(.+), name=(.+)PerSec><>Count
+        name: kafka_server_$1_$2_total
+        type: COUNTER
+      # Request rate & latency, per API key (Produce, Fetch, ...).
+      - pattern: kafka.network<type=RequestMetrics, name=(RequestsPerSec|TotalTimeMs|LocalTimeMs|RequestQueueTimeMs), request=(.+), version=(.+)><>(Count|Mean|99thPercentile)
+        name: kafka_network_requestmetrics_$1_$4
+        type: GAUGE
+        labels:
+          request: "$2"
+      # Replica manager: partition count, leader count, under-replicated.
+      - pattern: kafka.server<type=ReplicaManager, name=(PartitionCount|LeaderCount|UnderReplicatedPartitions|UnderMinIsrPartitionCount)><>Value
+        name: kafka_server_replicamanager_$1
+        type: GAUGE
+      # KRaft controller / quorum health.
+      - pattern: kafka.controller<type=(KafkaController|ControllerStats), name=(.+)><>(Value|Count)
+        name: kafka_controller_$1_$2
+        type: GAUGE
+      # Per-partition log size and offsets.
+      - pattern: kafka.log<type=Log, name=(Size|LogEndOffset|LogStartOffset), topic=(.+), partition=(.+)><>Value
+        name: kafka_log_$1
+        type: GAUGE
+        labels:
+          topic: "$2"
+          partition: "$3"
+      # JVM heap.
+      - pattern: java.lang<type=Memory><HeapMemoryUsage>(\w+)
+        name: jvm_memory_heap_$1_bytes
+        type: GAUGE

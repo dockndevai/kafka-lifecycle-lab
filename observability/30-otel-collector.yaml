@@ -1,0 +1,196 @@
+# The OpenTelemetry Collector — the single hub every signal flows through.
+#
+#   metrics : kafkametrics (admin API: lag, offsets, partitions) + prometheus
+#             (scrapes the brokers' JMX exporter on :9404)
+#   logs    : filelog (tails the node's Kafka pod logs) + otlp
+#   traces  : otlp (apps / Strimzi Connect point OTEL_EXPORTER_OTLP_ENDPOINT here)
+#
+# Everything is exported over OTLP to the LGTM backend. On this single-node lab
+# one Collector does collection AND log-tailing; in production you'd split a
+# per-node DaemonSet (logs) from a gateway Deployment (metrics/traces).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-collector
+rules:
+  # kubernetes_sd (prometheus receiver) + k8sattributes processor need to read
+  # pod/node/endpoint metadata cluster-wide (read-only).
+  - apiGroups: [""]
+    resources: [pods, nodes, nodes/proxy, nodes/metrics, services, endpoints, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets, deployments]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector
+    namespace: observability
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: observability
+data:
+  collector.yaml: |
+    receivers:
+      # Apps & Strimzi Connect send OTLP traces/metrics/logs here.
+      otlp:
+        protocols:
+          grpc: { endpoint: 0.0.0.0:4317 }
+          http: { endpoint: 0.0.0.0:4318 }
+
+      # Kafka admin-protocol metrics: brokers, topics/partitions, and — the one
+      # you page on — consumer-group lag. No JMX needed for these.
+      kafka_metrics:
+        brokers: ["lab-kafka-bootstrap.kafka.svc:9092"]
+        protocol_version: 2.8.0
+        scrapers: [brokers, topics, consumers]
+        collection_interval: 30s
+
+      # Scrape the brokers' JMX Prometheus exporter (:9404), discovered by label.
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: strimzi-kafka
+              scrape_interval: 30s
+              kubernetes_sd_configs:
+                - role: pod
+                  namespaces: { names: [kafka] }
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_container_port_number]
+                  action: keep
+                  regex: "9404"
+                - source_labels: [__meta_kubernetes_pod_label_strimzi_io_cluster]
+                  target_label: kafka_cluster
+                - source_labels: [__meta_kubernetes_namespace]
+                  target_label: namespace
+                - source_labels: [__meta_kubernetes_pod_name]
+                  target_label: pod
+
+      # Tail the Kafka namespace's container logs off the node.
+      file_log:
+        include: [/var/log/pods/kafka_*/*/*.log]
+        include_file_path: true
+        start_at: end
+        operators:
+          - type: container   # auto-detects CRI/containerd/docker, adds k8s.* attrs
+
+    processors:
+      memory_limiter:
+        check_interval: 5s
+        limit_percentage: 80
+        spike_limit_percentage: 25
+      k8s_attributes:
+        auth_type: serviceAccount
+        passthrough: false
+        extract:
+          metadata:
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.pod.uid
+            - k8s.node.name
+            - k8s.deployment.name
+      resource_detection:
+        detectors: [env, system]
+        override: false
+      batch:
+        timeout: 10s
+
+    exporters:
+      otlp_grpc/lgtm:
+        endpoint: lgtm.observability.svc:4317
+        tls: { insecure: true }
+      debug:
+        verbosity: normal
+
+    extensions:
+      health_check: { endpoint: 0.0.0.0:13133 }
+
+    service:
+      extensions: [health_check]
+      pipelines:
+        metrics:
+          receivers: [kafka_metrics, prometheus, otlp]
+          processors: [memory_limiter, k8s_attributes, resource_detection, batch]
+          exporters: [otlp_grpc/lgtm]
+        logs:
+          receivers: [file_log, otlp]
+          processors: [memory_limiter, k8s_attributes, batch]
+          exporters: [otlp_grpc/lgtm]
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, k8s_attributes, resource_detection, batch]
+          exporters: [otlp_grpc/lgtm]
+      telemetry:
+        metrics:
+          level: none   # keep the Collector quiet on a laptop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels: { app: otel-collector }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: otel-collector }
+  template:
+    metadata:
+      labels: { app: otel-collector }
+    spec:
+      serviceAccountName: otel-collector
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.160.0
+          args: ["--config=/etc/otel/collector.yaml"]
+          ports:
+            - { name: otlp-grpc, containerPort: 4317 }
+            - { name: otlp-http, containerPort: 4318 }
+            - { name: health, containerPort: 13133 }
+          readinessProbe:
+            httpGet: { path: /, port: health }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: 192Mi }
+            limits: { cpu: "500m", memory: 512Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/otel }
+            - { name: varlogpods, mountPath: /var/log/pods, readOnly: true }
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+            items: [{ key: collector.yaml, path: collector.yaml }]
+        - name: varlogpods
+          hostPath: { path: /var/log/pods, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels: { app: otel-collector }
+spec:
+  selector: { app: otel-collector }
+  ports:
+    - { name: otlp-grpc, port: 4317, targetPort: otlp-grpc }
+    - { name: otlp-http, port: 4318, targetPort: otlp-http }

@@ -6,7 +6,7 @@ SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
 
-.PHONY: help deploy up smoke status versions topics dr clean destroy
+.PHONY: help deploy up smoke status versions topics dr observability obs-down obs-verify grafana clean destroy
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -37,6 +37,19 @@ topics: ## Apply the production-style topic/user examples (needs your own 'prod-
 dr: ## Print DR notes (MirrorMaker 2 needs a second cluster)
 	@echo "MirrorMaker 2 replicates between two clusters. See docs/05-disaster-recovery.md"
 	@echo "and manifests/dr/01-mirrormaker2.yaml. It is not runnable on the single-node lab."
+
+observability: ## Add the OTel Collector + LGTM stack to the running lab
+	./scripts/deploy-observability.sh up
+
+obs-down: ## Remove the observability stack (and unpatch Kafka metrics)
+	./scripts/deploy-observability.sh down
+
+obs-verify: ## Prove metrics, logs, and traces reach the store
+	./scripts/verify-observability.sh
+
+grafana: ## Port-forward Grafana to http://localhost:3000 (Ctrl-C to stop)
+	@echo "Grafana at http://localhost:3000 (anonymous admin — lab only)"
+	$(KC) -n observability port-forward svc/lgtm 3000:3000
 
 clean: ## Delete the Kafka cluster (keeps the kind cluster + operator)
 	$(KC) -n $(NS) delete -f local/kafka-local.yaml --ignore-not-found || true

@@ -28,17 +28,18 @@ first-class answer for each:
 | **Upgrade** | The two-phase version/metadata dance | [`docs/03`](docs/03-upgrade.md) |
 | **Protect** | Maintenance windows, Drain Cleaner, CA rotation | [`docs/04`](docs/04-maintenance.md) |
 | **Recover (DR)** | MirrorMaker 2, failover runbook | [`docs/05`](docs/05-disaster-recovery.md), `manifests/dr/` |
-| **Observe & triage** | Read-only MCP access for incident triage | [`docs/06`](docs/06-triage-with-mcp.md), `samples/mcp/` |
+| **Observe & triage** | OTel pipeline (metrics·logs·traces) + read-only MCP triage | [`docs/06`](docs/06-triage-with-mcp.md), [`07`](docs/07-observability.md), `observability/`, `samples/mcp/` |
 
 ```
 .
 ├── local/          # laptop-sized lab: kind cluster + single-node Kafka
 ├── manifests/      # production-shaped reference manifests (v1 API)
 │   └── dr/         # MirrorMaker 2 for cross-region DR
-├── scripts/        # deploy-local.sh, smoke-test.sh
+├── observability/  # OTel Collector + LGTM (Loki/Tempo/Prometheus/Grafana)
+├── scripts/        # deploy-local.sh, smoke-test.sh, deploy-observability.sh
 ├── samples/mcp/    # mcp-kafka config for Claude Code / Desktop / local
 ├── docs/           # one guide per lifecycle phase + troubleshooting
-└── Makefile        # make deploy | smoke | status | versions | clean | destroy
+└── Makefile        # deploy | smoke | observability | grafana | status | clean | ...
 ```
 
 ---
@@ -89,6 +90,25 @@ KAFKA_VERSION=4.2.1 make deploy   # use a version from the list above
 More in [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 ---
+
+## Observe it — metrics, logs, and traces
+
+Add an OpenTelemetry pipeline that routes **all three signals through one
+Collector** into a single store (Grafana + Loki + Tempo + Prometheus):
+
+```bash
+make observability   # OTel Collector + LGTM backend (opt-in, reversible)
+make obs-verify      # prove metrics, logs, and traces all land in the store
+make grafana         # open Grafana at http://localhost:3000
+```
+
+Metrics come from two sources — the Kafka **admin protocol** (broker/topic/
+**consumer-group lag**) and the brokers' **JMX exporter** — while logs are tailed
+off the node and traces arrive over OTLP. Because backends live only in the
+Collector's exporters, swapping Loki for ELK or Tempo for Jaeger is a few lines
+and re-instruments nothing. Details and the production split (DaemonSet + gateway,
+real storage) are in [`docs/07`](docs/07-observability.md). `make obs-down`
+removes it and leaves the base lab untouched.
 
 ## Triage it with an AI agent (MCP)
 
